@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DeadLine</title>
+  <link rel="stylesheet" href="Css/style.css">
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>DeadLine</h1>
+      <p class="subtitle">Assignment planner</p>
+    </div>
+    <div class="stats">
+      <span id="stat-remaining">0 remaining</span>
+      <span id="stat-urgent">0 due soon</span>
+    </div>
+  </header>
+
+  <main>
+    <form id="assignment-form" class="card form-row">
+      <input type="text" id="assignment-title" placeholder="Assignment name" required>
+      <input type="text" id="assignment-course" placeholder="Course (e.g., CS 193)" required>
+      <input type="datetime-local" id="assignment-due" required>
+      <button type="submit">Add</button>
+    </form>
+
+    <div class="filters">
+      <div class="filter-group" id="status-filters">
+        <button type="button" class="filter-btn active" data-filter="all">All</button>
+        <button type="button" class="filter-btn" data-filter="due-soon">Due Soon</button>
+        <button type="button" class="filter-btn" data-filter="completed">Completed</button>
+      </div>
+      <div class="filter-group" id="course-filters">
+        <button type="button" class="filter-btn active" data-course="all">All Courses</button>
+      </div>
+    </div>
+
+    <ul id="assignment-list" class="assignment-list">
+      <li class="assignment-item">
+        <input type="checkbox" aria-label="Mark assignment complete">
+        <div class="assignment-info">
+          <div class="assignment-title">Sample Assignment</div>
+          <div class="assignment-meta">
+            <span class="course-tag">CS 193</span>
+            <span>Tomorrow, 11:59 PM</span>
+          </div>
+        </div>
+        <span class="badge badge-soon">Due in 24h</span>
+        <button type="button" class="delete-btn">Delete</button>
+      </li>
+    </ul>
+  </main>
+
+  <footer>
+    <span>DeadLine</span>
+    <button type="button" class="secondary-btn" id="clear-btn">Clear</button>
+  </footer>
+
+</body>
+</html>
