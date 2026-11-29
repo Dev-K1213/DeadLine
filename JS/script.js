@@ -1,13 +1,22 @@
 const STORAGE_KEY = 'deadline_assignments_v1';
 
+// Priority weights for sorting (higher number = higher priority)
+const PRIORITY_RANK = {
+  high: 3,
+  medium: 2,
+  low: 1
+};
+
 // DOM Elements
 const form = document.getElementById('assignment-form');
 const titleInput = document.getElementById('assignment-title');
 const courseInput = document.getElementById('assignment-course');
 const dueInput = document.getElementById('assignment-due');
+const priorityInput = document.getElementById('assignment-priority');
 
 const statusFilters = document.getElementById('status-filters');
 const courseFilters = document.getElementById('course-filters');
+const sortSelect = document.getElementById('sort-select');
 const assignmentList = document.getElementById('assignment-list');
 const clearBtn = document.getElementById('clear-btn');
 
@@ -18,6 +27,7 @@ const statUrgent = document.getElementById('stat-urgent');
 let assignments = [];
 let activeStatus = 'all';
 let activeCourse = 'all';
+let activeSort = 'due';
 
 // Load & Save
 function loadAssignments() {
@@ -107,8 +117,25 @@ function render() {
       return true;
     })
     .sort((a, b) => {
+      // Completed tasks always go to the bottom
       if (a.completed !== b.completed) return a.completed ? 1 : -1;
-      return new Date(a.due).getTime() - new Date(b.due).getTime();
+
+      const timeA = new Date(a.due).getTime();
+      const timeB = new Date(b.due).getTime();
+
+      if (activeSort === 'priority') {
+        const rankA = PRIORITY_RANK[a.priority || 'medium'] || 2;
+        const rankB = PRIORITY_RANK[b.priority || 'medium'] || 2;
+        // Sort highest priority first, then earliest due date as tie-breaker
+        if (rankB !== rankA) return rankB - rankA;
+        return timeA - timeB;
+      }
+
+      // Default: Sort by due date first, then priority as tie-breaker
+      if (timeA !== timeB) return timeA - timeB;
+      const rankA = PRIORITY_RANK[a.priority || 'medium'] || 2;
+      const rankB = PRIORITY_RANK[b.priority || 'medium'] || 2;
+      return rankB - rankA;
     });
 
   assignmentList.innerHTML = '';
@@ -125,6 +152,7 @@ function render() {
 
   visible.forEach(item => {
     const urgency = getUrgency(item.due, item.completed);
+    const priority = item.priority || 'medium';
 
     const li = document.createElement('li');
     li.className = `assignment-item ${item.completed ? 'completed' : ''}`;
@@ -136,6 +164,7 @@ function render() {
         <div class="assignment-title"></div>
         <div class="assignment-meta">
           <span class="course-tag"></span>
+          <span class="priority-tag priority-${priority}">${priority}</span>
           <span>${formatDueDate(item.due)}</span>
         </div>
       </div>
@@ -158,6 +187,7 @@ form.addEventListener('submit', (e) => {
   const title = titleInput.value.trim();
   const course = courseInput.value.trim().toUpperCase();
   const due = dueInput.value;
+  const priority = priorityInput.value;
 
   if (!title || !course || !due) return;
 
@@ -166,11 +196,13 @@ form.addEventListener('submit', (e) => {
     title,
     course,
     due,
+    priority,
     completed: false
   });
 
   saveAssignments();
   titleInput.value = '';
+  priorityInput.value = 'medium';
   render();
 });
 
@@ -197,7 +229,7 @@ assignmentList.addEventListener('click', (e) => {
   }
 });
 
-// 3. Status Filter Buttons (All / Due Soon / Completed)
+// 3. Status Filter Buttons
 statusFilters.addEventListener('click', (e) => {
   const btn = e.target.closest('.filter-btn');
   if (!btn) return;
@@ -208,7 +240,7 @@ statusFilters.addEventListener('click', (e) => {
   render();
 });
 
-// 4. Course Filter Buttons (All Courses / CS 193 / etc.)
+// 4. Course Filter Buttons
 courseFilters.addEventListener('click', (e) => {
   const btn = e.target.closest('.filter-btn');
   if (!btn) return;
@@ -217,7 +249,13 @@ courseFilters.addEventListener('click', (e) => {
   render();
 });
 
-// 5. Clear Button (Removes Completed Tasks)
+// 5. Sort Dropdown
+sortSelect.addEventListener('change', (e) => {
+  activeSort = e.target.value;
+  render();
+});
+
+// 6. Clear Completed Button
 clearBtn.addEventListener('click', () => {
   assignments = assignments.filter(a => !a.completed);
   saveAssignments();
