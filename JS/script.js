@@ -1,6 +1,5 @@
 const STORAGE_KEY = 'deadline_assignments_v1';
 
-// Priority weights for sorting (higher number = higher priority)
 const PRIORITY_RANK = {
   high: 3,
   medium: 2,
@@ -14,20 +13,30 @@ const courseInput = document.getElementById('assignment-course');
 const dueInput = document.getElementById('assignment-due');
 const priorityInput = document.getElementById('assignment-priority');
 
+const viewToggle = document.querySelector('.view-toggle');
 const statusFilters = document.getElementById('status-filters');
 const courseFilters = document.getElementById('course-filters');
 const sortSelect = document.getElementById('sort-select');
-const assignmentList = document.getElementById('assignment-list');
-const clearBtn = document.getElementById('clear-btn');
 
+const assignmentList = document.getElementById('assignment-list');
+const calendarView = document.getElementById('calendar-view');
+const calendarMonthLabel = document.getElementById('calendar-month-label');
+const calendarGrid = document.getElementById('calendar-grid');
+const prevMonthBtn = document.getElementById('prev-month-btn');
+const nextMonthBtn = document.getElementById('next-month-btn');
+const todayBtn = document.getElementById('today-btn');
+
+const clearBtn = document.getElementById('clear-btn');
 const statRemaining = document.getElementById('stat-remaining');
 const statUrgent = document.getElementById('stat-urgent');
 
 // App State
 let assignments = [];
+let activeView = 'list';
 let activeStatus = 'all';
 let activeCourse = 'all';
 let activeSort = 'due';
+let calendarDate = new Date(); // Tracks displayed month/year
 
 // Load & Save
 function loadAssignments() {
@@ -71,7 +80,42 @@ function formatDueDate(dueStr) {
   });
 }
 
-// Render Dynamic Course Filter Buttons
+function getDateKey(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getFilteredAndSorted() {
+  return assignments
+    .filter(item => {
+      if (activeCourse !== 'all' && item.course !== activeCourse) return false;
+      if (activeStatus === 'completed') return item.completed;
+      if (activeStatus === 'due-soon') return !item.completed && getUrgency(item.due, false).urgent;
+      return true;
+    })
+    .sort((a, b) => {
+      if (a.completed !== b.completed) return a.completed ? 1 : -1;
+
+      const timeA = new Date(a.due).getTime();
+      const timeB = new Date(b.due).getTime();
+
+      if (activeSort === 'priority') {
+        const rankA = PRIORITY_RANK[a.priority || 'medium'] || 2;
+        const rankB = PRIORITY_RANK[b.priority || 'medium'] || 2;
+        if (rankB !== rankA) return rankB - rankA;
+        return timeA - timeB;
+      }
+
+      if (timeA !== timeB) return timeA - timeB;
+      const rankA = PRIORITY_RANK[a.priority || 'medium'] || 2;
+      const rankB = PRIORITY_RANK[b.priority || 'medium'] || 2;
+      return rankB - rankA;
+    });
+}
+
+// Render Course Filter Buttons
 function renderCourseButtons() {
   const uniqueCourses = Array.from(new Set(assignments.map(a => a.course))).sort();
 
@@ -98,46 +142,8 @@ function renderCourseButtons() {
   });
 }
 
-// Main Render
-function render() {
-  renderCourseButtons();
-
-  // Update Header Stats
-  const remainingCount = assignments.filter(a => !a.completed).length;
-  const urgentCount = assignments.filter(a => !a.completed && getUrgency(a.due, false).urgent).length;
-  statRemaining.textContent = `${remainingCount} remaining`;
-  statUrgent.textContent = `${urgentCount} due soon`;
-
-  // Filter & Sort Assignments
-  const visible = assignments
-    .filter(item => {
-      if (activeCourse !== 'all' && item.course !== activeCourse) return false;
-      if (activeStatus === 'completed') return item.completed;
-      if (activeStatus === 'due-soon') return !item.completed && getUrgency(item.due, false).urgent;
-      return true;
-    })
-    .sort((a, b) => {
-      // Completed tasks always go to the bottom
-      if (a.completed !== b.completed) return a.completed ? 1 : -1;
-
-      const timeA = new Date(a.due).getTime();
-      const timeB = new Date(b.due).getTime();
-
-      if (activeSort === 'priority') {
-        const rankA = PRIORITY_RANK[a.priority || 'medium'] || 2;
-        const rankB = PRIORITY_RANK[b.priority || 'medium'] || 2;
-        // Sort highest priority first, then earliest due date as tie-breaker
-        if (rankB !== rankA) return rankB - rankA;
-        return timeA - timeB;
-      }
-
-      // Default: Sort by due date first, then priority as tie-breaker
-      if (timeA !== timeB) return timeA - timeB;
-      const rankA = PRIORITY_RANK[a.priority || 'medium'] || 2;
-      const rankB = PRIORITY_RANK[b.priority || 'medium'] || 2;
-      return rankB - rankA;
-    });
-
+// Render List View
+function renderList(visible) {
   assignmentList.innerHTML = '';
 
   if (visible.length === 0) {
@@ -172,7 +178,6 @@ function render() {
       <button type="button" class="delete-btn">Delete</button>
     `;
 
-    // Safely insert user text
     li.querySelector('.assignment-title').textContent = item.title;
     li.querySelector('.course-tag').textContent = item.course;
 
@@ -180,7 +185,116 @@ function render() {
   });
 }
 
-// 1. Add Button (Form Submit)
+// Render Calendar View
+function renderCalendar(visible) {
+  const year = calendarDate.getFullYear();
+  const month = calendarDate.getMonth();
+
+  calendarMonthLabel.textContent = new Date(year, month, 1).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric'
+  });
+
+  // Group filtered assignments by YYYY-MM-DD
+  const byDate = {};
+  visible.forEach(item => {
+    const d = new Date(item.due);
+    if (isNaN(d.getTime())) return;
+    const key = getDateKey(d);
+    if (!byDate[key]) byDate[key] = [];
+    byDate[key].push(item);
+  });
+
+  const firstDayOfMonth = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInPrevMonth = new Date(year, month, 0).getDate();
+  const todayKey = getDateKey(new Date());
+
+  // Build 35 or 42 cell grid
+  const totalCells = Math.ceil((firstDayOfMonth + daysInMonth) / 7) * 7;
+  calendarGrid.innerHTML = '';
+
+  for (let i = 0; i < totalCells; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'calendar-day';
+
+    let cellDate;
+    if (i < firstDayOfMonth) {
+      const dayNum = daysInPrevMonth - firstDayOfMonth + i + 1;
+      cellDate = new Date(year, month - 1, dayNum);
+      cell.classList.add('other-month');
+    } else if (i >= firstDayOfMonth + daysInMonth) {
+      const dayNum = i - (firstDayOfMonth + daysInMonth) + 1;
+      cellDate = new Date(year, month + 1, dayNum);
+      cell.classList.add('other-month');
+    } else {
+      const dayNum = i - firstDayOfMonth + 1;
+      cellDate = new Date(year, month, dayNum);
+    }
+
+    const key = getDateKey(cellDate);
+    if (key === todayKey) {
+      cell.classList.add('today');
+    }
+
+    // Clicking an empty day pre-fills the due date input
+    cell.dataset.date = key;
+
+    const numEl = document.createElement('div');
+    numEl.className = 'day-number';
+    numEl.textContent = cellDate.getDate();
+    cell.appendChild(numEl);
+
+    const dayEvents = byDate[key] || [];
+    dayEvents.forEach(item => {
+      const priority = item.priority || 'medium';
+      const ev = document.createElement('div');
+      ev.className = `cal-event priority-${priority} ${item.completed ? 'completed' : ''}`;
+      ev.dataset.id = item.id;
+      ev.title = `${item.course}: ${item.title} (${formatDueDate(item.due)}) — Click to toggle done`;
+      ev.textContent = `${item.course}: ${item.title}`;
+      cell.appendChild(ev);
+    });
+
+    calendarGrid.appendChild(cell);
+  }
+}
+
+// Main Render
+function render() {
+  renderCourseButtons();
+
+  const remainingCount = assignments.filter(a => !a.completed).length;
+  const urgentCount = assignments.filter(a => !a.completed && getUrgency(a.due, false).urgent).length;
+  statRemaining.textContent = `${remainingCount} remaining`;
+  statUrgent.textContent = `${urgentCount} due soon`;
+
+  const visible = getFilteredAndSorted();
+
+  if (activeView === 'calendar') {
+    assignmentList.classList.add('hidden');
+    calendarView.classList.remove('hidden');
+    sortSelect.classList.add('hidden');
+    renderCalendar(visible);
+  } else {
+    calendarView.classList.add('hidden');
+    assignmentList.classList.remove('hidden');
+    sortSelect.classList.remove('hidden');
+    renderList(visible);
+  }
+}
+
+// Event Listeners
+viewToggle.addEventListener('click', (e) => {
+  const btn = e.target.closest('.filter-btn');
+  if (!btn) return;
+
+  viewToggle.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  activeView = btn.dataset.view;
+  render();
+});
+
 form.addEventListener('submit', (e) => {
   e.preventDefault();
 
@@ -200,13 +314,18 @@ form.addEventListener('submit', (e) => {
     completed: false
   });
 
+  // Jump calendar to the newly added assignment's month
+  const parsedDue = new Date(due);
+  if (!isNaN(parsedDue.getTime())) {
+    calendarDate = new Date(parsedDue.getFullYear(), parsedDue.getMonth(), 1);
+  }
+
   saveAssignments();
   titleInput.value = '';
   priorityInput.value = 'medium';
   render();
 });
 
-// 2. Checkbox Toggle & Delete Buttons (Event Delegation)
 assignmentList.addEventListener('click', (e) => {
   const itemEl = e.target.closest('.assignment-item');
   if (!itemEl || !itemEl.dataset.id) return;
@@ -229,7 +348,40 @@ assignmentList.addEventListener('click', (e) => {
   }
 });
 
-// 3. Status Filter Buttons
+calendarGrid.addEventListener('click', (e) => {
+  const ev = e.target.closest('.cal-event');
+  if (ev && ev.dataset.id) {
+    const target = assignments.find(a => a.id === ev.dataset.id);
+    if (target) {
+      target.completed = !target.completed;
+      saveAssignments();
+      render();
+    }
+    return;
+  }
+
+  const dayCell = e.target.closest('.calendar-day');
+  if (dayCell && dayCell.dataset.date) {
+    dueInput.value = `${dayCell.dataset.date}T23:59`;
+    titleInput.focus();
+  }
+});
+
+prevMonthBtn.addEventListener('click', () => {
+  calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1);
+  render();
+});
+
+nextMonthBtn.addEventListener('click', () => {
+  calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1);
+  render();
+});
+
+todayBtn.addEventListener('click', () => {
+  calendarDate = new Date();
+  render();
+});
+
 statusFilters.addEventListener('click', (e) => {
   const btn = e.target.closest('.filter-btn');
   if (!btn) return;
@@ -240,7 +392,6 @@ statusFilters.addEventListener('click', (e) => {
   render();
 });
 
-// 4. Course Filter Buttons
 courseFilters.addEventListener('click', (e) => {
   const btn = e.target.closest('.filter-btn');
   if (!btn) return;
@@ -249,13 +400,11 @@ courseFilters.addEventListener('click', (e) => {
   render();
 });
 
-// 5. Sort Dropdown
 sortSelect.addEventListener('change', (e) => {
   activeSort = e.target.value;
   render();
 });
 
-// 6. Clear Completed Button
 clearBtn.addEventListener('click', () => {
   assignments = assignments.filter(a => !a.completed);
   saveAssignments();

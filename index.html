@@ -13,9 +13,15 @@
       <h1>DeadLine</h1>
       <p class="subtitle">Assignment planner</p>
     </div>
-    <div class="stats">
-      <span id="stat-remaining">0 remaining</span>
-      <span id="stat-urgent">0 due soon</span>
+    <div class="header-right">
+      <div class="stats">
+        <span id="stat-remaining">0 remaining</span>
+        <span id="stat-urgent">0 due soon</span>
+      </div>
+      <div class="view-toggle">
+        <button type="button" class="filter-btn active" data-view="list">List</button>
+        <button type="button" class="filter-btn" data-view="calendar">Calendar</button>
+      </div>
     </div>
   </header>
 
@@ -51,7 +57,32 @@
       </div>
     </div>
 
+    <!-- List View -->
     <ul id="assignment-list" class="assignment-list"></ul>
+
+    <!-- Calendar View -->
+    <section id="calendar-view" class="calendar-container hidden">
+      <div class="calendar-header">
+        <button type="button" class="secondary-btn" id="prev-month-btn">&larr; Prev</button>
+        <h2 id="calendar-month-label">Month Year</h2>
+        <div class="calendar-nav-right">
+          <button type="button" class="secondary-btn" id="today-btn">Today</button>
+          <button type="button" class="secondary-btn" id="next-month-btn">Next &rarr;</button>
+        </div>
+      </div>
+
+      <div class="calendar-weekdays">
+        <div>Sun</div>
+        <div>Mon</div>
+        <div>Tue</div>
+        <div>Wed</div>
+        <div>Thu</div>
+        <div>Fri</div>
+        <div>Sat</div>
+      </div>
+
+      <div id="calendar-grid" class="calendar-grid"></div>
+    </section>
   </main>
 
   <footer>
