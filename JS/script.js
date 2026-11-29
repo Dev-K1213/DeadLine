@@ -1,9 +1,18 @@
 const STORAGE_KEY = 'deadline_assignments_v1';
+const COMPLETED_BLOCKS_KEY = 'deadline_completed_blocks_v1';
+const DAILY_HOURS_KEY = 'deadline_daily_hours_v1';
 
 const PRIORITY_RANK = {
   high: 3,
   medium: 2,
   low: 1
+};
+
+// Estimated total study hours per assignment priority
+const PRIORITY_HOURS = {
+  high: 3.0,
+  medium: 2.0,
+  low: 1.0
 };
 
 // DOM Elements
@@ -26,26 +35,45 @@ const prevMonthBtn = document.getElementById('prev-month-btn');
 const nextMonthBtn = document.getElementById('next-month-btn');
 const todayBtn = document.getElementById('today-btn');
 
+const scheduleView = document.getElementById('schedule-view');
+const dailyHoursInput = document.getElementById('daily-hours-input');
+const regenerateScheduleBtn = document.getElementById('regenerate-schedule-btn');
+const scheduleSummary = document.getElementById('schedule-summary');
+const scheduleDays = document.getElementById('schedule-days');
+
 const clearBtn = document.getElementById('clear-btn');
 const statRemaining = document.getElementById('stat-remaining');
 const statUrgent = document.getElementById('stat-urgent');
 
 // App State
 let assignments = [];
+let completedBlocks = {};
 let activeView = 'list';
 let activeStatus = 'all';
 let activeCourse = 'all';
 let activeSort = 'due';
-let calendarDate = new Date(); // Tracks displayed month/year
+let calendarDate = new Date();
 
 // Load & Save
-function loadAssignments() {
+function loadState() {
   const saved = localStorage.getItem(STORAGE_KEY);
   assignments = saved ? JSON.parse(saved) : [];
+
+  const savedBlocks = localStorage.getItem(COMPLETED_BLOCKS_KEY);
+  completedBlocks = savedBlocks ? JSON.parse(savedBlocks) : {};
+
+  const savedHours = localStorage.getItem(DAILY_HOURS_KEY);
+  if (savedHours) {
+    dailyHoursInput.value = savedHours;
+  }
 }
 
 function saveAssignments() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(assignments));
+}
+
+function saveCompletedBlocks() {
+  localStorage.setItem(COMPLETED_BLOCKS_KEY, JSON.stringify(completedBlocks));
 }
 
 // Helpers
@@ -195,7 +223,6 @@ function renderCalendar(visible) {
     year: 'numeric'
   });
 
-  // Group filtered assignments by YYYY-MM-DD
   const byDate = {};
   visible.forEach(item => {
     const d = new Date(item.due);
@@ -210,7 +237,6 @@ function renderCalendar(visible) {
   const daysInPrevMonth = new Date(year, month, 0).getDate();
   const todayKey = getDateKey(new Date());
 
-  // Build 35 or 42 cell grid
   const totalCells = Math.ceil((firstDayOfMonth + daysInMonth) / 7) * 7;
   calendarGrid.innerHTML = '';
 
@@ -237,7 +263,6 @@ function renderCalendar(visible) {
       cell.classList.add('today');
     }
 
-    // Clicking an empty day pre-fills the due date input
     cell.dataset.date = key;
 
     const numEl = document.createElement('div');
@@ -260,6 +285,204 @@ function renderCalendar(visible) {
   }
 }
 
+// Automatic Study Schedule Generator
+function generateStudySchedule() {
+  const maxDailyHours = Math.max(0.5, parseFloat(dailyHoursInput.value) || 3);
+  localStorage.setItem(DAILY_HOURS_KEY, String(maxDailyHours));
+
+  // Consider incomplete assignments (respecting active course filter)
+  const pending = assignments
+    .filter(a => !a.completed && (activeCourse === 'all' || a.course === activeCourse))
+    .map(a => {
+      const dueDate = new Date(a.due);
+      const priority = a.priority || 'medium';
+      const rank = PRIORITY_RANK[priority] || 2;
+      const estHours = PRIORITY_HOURS[priority] || 2.0;
+
+      // Priority & urgency score: higher priority + closer deadline scheduled first
+      const hoursUntilDue = Math.max(1, (dueDate.getTime() - Date.now()) / (1000 * 60 * 60));
+      const urgencyScore = (rank * 100) + (1000 / hoursUntilDue);
+
+      return { ...a, dueDate, priority, rank, estHours, urgencyScore };
+    })
+    .sort((a, b) => b.urgencyScore - a.urgencyScore);
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  // Build a 14-day rolling window of available days
+  const days = [];
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() + i);
+    days.push({
+      key: getDateKey(d),
+      date: d,
+      usedHours: 0,
+      blocks: []
+    });
+  }
+
+  let unscheduledHours = 0;
+
+  pending.forEach(task => {
+    let remainingHours = task.estHours;
+
+    // Determine eligible days up to and including the due date (at least today)
+    const dueDay = new Date(task.dueDate);
+    dueDay.setHours(0, 0, 0, 0);
+
+    const eligibleDays = days.filter(day => day.date.getTime() <= Math.max(today.getTime(), dueDay.getTime()));
+    const targetDays = eligibleDays.length > 0 ? eligibleDays : [days[0]];
+
+    // Evenly distribute chunks across available days with spare capacity
+    const idealChunk = Math.max(0.5, Math.ceil((remainingHours / targetDays.length) * 2) / 2);
+
+    // Pass 1: Spread work evenly across days up to daily cap
+    for (const day of targetDays) {
+      if (remainingHours <= 0) break;
+      const spare = Math.round((maxDailyHours - day.usedHours) * 2) / 2;
+      if (spare <= 0) continue;
+
+      const alloc = Math.min(remainingHours, spare, idealChunk);
+      if (alloc > 0) {
+        day.usedHours += alloc;
+        remainingHours -= alloc;
+        day.blocks.push({
+          blockId: `${task.id}_${day.key}`,
+          taskId: task.id,
+          title: task.title,
+          course: task.course,
+          priority: task.priority,
+          hours: alloc,
+          dueLabel: formatDueDate(task.due)
+        });
+      }
+    }
+
+    // Pass 2: If hours still remain, fill any remaining capacity before deadline
+    for (const day of targetDays) {
+      if (remainingHours <= 0) break;
+      const spare = Math.round((maxDailyHours - day.usedHours) * 2) / 2;
+      if (spare <= 0) continue;
+
+      const alloc = Math.min(remainingHours, spare);
+      day.usedHours += alloc;
+      remainingHours -= alloc;
+
+      const existing = day.blocks.find(b => b.taskId === task.id);
+      if (existing) {
+        existing.hours += alloc;
+      } else {
+        day.blocks.push({
+          blockId: `${task.id}_${day.key}`,
+          taskId: task.id,
+          title: task.title,
+          course: task.course,
+          priority: task.priority,
+          hours: alloc,
+          dueLabel: formatDueDate(task.due)
+        });
+      }
+    }
+
+    // Pass 3: If all days before deadline are full, stack onto the last eligible day so nothing is dropped
+    if (remainingHours > 0) {
+      unscheduledHours += remainingHours;
+      const fallbackDay = targetDays[targetDays.length - 1];
+      fallbackDay.usedHours += remainingHours;
+      const existing = fallbackDay.blocks.find(b => b.taskId === task.id);
+      if (existing) {
+        existing.hours += remainingHours;
+      } else {
+        fallbackDay.blocks.push({
+          blockId: `${task.id}_${fallbackDay.key}`,
+          taskId: task.id,
+          title: task.title,
+          course: task.course,
+          priority: task.priority,
+          hours: remainingHours,
+          dueLabel: formatDueDate(task.due)
+        });
+      }
+    }
+  });
+
+  renderSchedule(days, pending.length, unscheduledHours, maxDailyHours);
+}
+
+function renderSchedule(days, taskCount, overflowHours, maxDailyHours) {
+  const activeDays = days.filter(d => d.blocks.length > 0);
+  const totalPlannedHours = activeDays.reduce((sum, d) => sum + d.usedHours, 0);
+
+  scheduleSummary.innerHTML = `
+    <span class="summary-pill">${taskCount} pending assignments</span>
+    <span class="summary-pill">${totalPlannedHours.toFixed(1)} hrs total workload</span>
+    <span class="summary-pill">${activeDays.length} study days scheduled</span>
+    ${overflowHours > 0 ? `<span class="summary-pill warn">+${overflowHours.toFixed(1)} hrs exceeds ${maxDailyHours}h/day cap</span>` : ''}
+  `;
+
+  scheduleDays.innerHTML = '';
+
+  if (activeDays.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'assignment-item';
+    empty.style.justifyContent = 'center';
+    empty.style.color = 'var(--muted)';
+    empty.textContent = 'No pending assignments to schedule.';
+    scheduleDays.appendChild(empty);
+    return;
+  }
+
+  const todayKey = getDateKey(new Date());
+
+  activeDays.forEach(day => {
+    const card = document.createElement('div');
+    card.className = 'schedule-day-card';
+
+    const isToday = day.key === todayKey;
+    const dateLabel = isToday
+      ? `Today — ${day.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`
+      : day.date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+
+    const header = document.createElement('div');
+    header.className = 'schedule-day-header';
+    header.innerHTML = `
+      <span>${dateLabel}</span>
+      <span class="schedule-day-hours">${day.usedHours.toFixed(1)} / ${maxDailyHours} hrs</span>
+    `;
+    card.appendChild(header);
+
+    const blocksWrap = document.createElement('div');
+    blocksWrap.className = 'schedule-blocks';
+
+    day.blocks.forEach(block => {
+      const isDone = Boolean(completedBlocks[block.blockId]);
+      const row = document.createElement('div');
+      row.className = `study-block ${isDone ? 'done' : ''}`;
+
+      row.innerHTML = `
+        <div class="study-block-left">
+          <input type="checkbox" data-block-id="${block.blockId}" ${isDone ? 'checked' : ''}>
+          <span class="course-tag"></span>
+          <span class="block-title"></span>
+        </div>
+        <div class="study-block-right">
+          <span class="priority-tag priority-${block.priority}">${block.priority}</span>
+          <span class="duration-pill">${block.hours.toFixed(1)}h</span>
+        </div>
+      `;
+
+      row.querySelector('.course-tag').textContent = block.course;
+      row.querySelector('.block-title').textContent = block.title;
+      blocksWrap.appendChild(row);
+    });
+
+    card.appendChild(blocksWrap);
+    scheduleDays.appendChild(card);
+  });
+}
+
 // Main Render
 function render() {
   renderCourseButtons();
@@ -271,15 +494,24 @@ function render() {
 
   const visible = getFilteredAndSorted();
 
+  assignmentList.classList.add('hidden');
+  calendarView.classList.add('hidden');
+  scheduleView.classList.add('hidden');
+
   if (activeView === 'calendar') {
-    assignmentList.classList.add('hidden');
     calendarView.classList.remove('hidden');
     sortSelect.classList.add('hidden');
+    statusFilters.classList.remove('hidden');
     renderCalendar(visible);
+  } else if (activeView === 'schedule') {
+    scheduleView.classList.remove('hidden');
+    sortSelect.classList.add('hidden');
+    statusFilters.classList.add('hidden');
+    generateStudySchedule();
   } else {
-    calendarView.classList.add('hidden');
     assignmentList.classList.remove('hidden');
     sortSelect.classList.remove('hidden');
+    statusFilters.classList.remove('hidden');
     renderList(visible);
   }
 }
@@ -314,7 +546,6 @@ form.addEventListener('submit', (e) => {
     completed: false
   });
 
-  // Jump calendar to the newly added assignment's month
   const parsedDue = new Date(due);
   if (!isNaN(parsedDue.getTime())) {
     calendarDate = new Date(parsedDue.getFullYear(), parsedDue.getMonth(), 1);
@@ -367,6 +598,23 @@ calendarGrid.addEventListener('click', (e) => {
   }
 });
 
+scheduleDays.addEventListener('change', (e) => {
+  if (e.target.matches('input[type="checkbox"][data-block-id]')) {
+    const blockId = e.target.dataset.blockId;
+    completedBlocks[blockId] = e.target.checked;
+    saveCompletedBlocks();
+    generateStudySchedule();
+  }
+});
+
+dailyHoursInput.addEventListener('change', () => {
+  generateStudySchedule();
+});
+
+regenerateScheduleBtn.addEventListener('click', () => {
+  generateStudySchedule();
+});
+
 prevMonthBtn.addEventListener('click', () => {
   calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1);
   render();
@@ -412,5 +660,5 @@ clearBtn.addEventListener('click', () => {
 });
 
 // Initialize
-loadAssignments();
+loadState();
 render();

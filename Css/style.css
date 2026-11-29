@@ -93,6 +93,7 @@ h1 {
 
 input[type="text"],
 input[type="datetime-local"],
+input[type="number"],
 select {
   width: 100%;
   padding: 9px 12px;
@@ -409,6 +410,146 @@ input[type="checkbox"] {
 .cal-event.completed {
   opacity: 0.55;
   text-decoration: line-through;
+}
+
+/* Study Schedule View */
+.schedule-container {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.schedule-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.schedule-toolbar h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.schedule-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hours-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.hours-label input[type="number"] {
+  width: 68px;
+  padding: 4px 8px;
+  font-size: 0.85rem;
+}
+
+.schedule-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.summary-pill {
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+.summary-pill.warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.schedule-days {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.schedule-day-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--bg);
+}
+
+.schedule-day-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.schedule-day-hours {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.schedule-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.study-block {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.88rem;
+}
+
+.study-block.done {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.study-block-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.study-block-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.duration-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--neutral-bg);
+  color: var(--text);
+  padding: 2px 8px;
+  border-radius: 4px;
 }
 
 footer {
