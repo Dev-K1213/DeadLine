@@ -1,69 +1,109 @@
-# Deadline – Academic Workload Planner
 
-## 1. Project Overview
+# DeadLine
 
-Deadline is a web application designed to help college students organize assignments and manage their academic workload. Traditional calendars and to-do lists show students what needs to be completed but don't help them determine how to distribute their workload effectively.
+A local-first assignment tracker, calendar, and priority-based study planner for students.
 
-Deadline aims to solve this problem by automatically generating personalized study schedules based on assignment deadlines, estimated workload, and available study time.
+## The Problem
 
-## 2. Minimum Viable Product (MVP)
+Course deadlines across syllabi, labs, and problem sets pile up quickly, and basic to-do lists only show what is due—not how to pace multi-day work or avoid re-entering weekly homework every week.
 
-The first version of Deadline will focus on three main features:
+DeadLine aims to give students a simple, zero-backend planner that tracks deadlines, supports recurring weekly assignments, and automatically distributes remaining workload across available days.
 
-1. **Assignment Management:** Users can add, edit, and delete assignments with course names, due dates, estimated completion times, and priority levels.
-2. **Automatic Study Scheduling:** The application generates a study schedule by calculating assignment priorities and distributing work across available days.
-3. **Progress Tracking:** Users can mark assignments as completed or modify them. The application will automatically update the study schedule when changes occur.
+## How It Works
 
-The goal is to build a functional application that allows students to manage their assignments and receive an organized study plan.
+DeadLine runs client-side in the browser and organizes your workload across three synchronized views (**List**, **Calendar**, and **Study Plan**):
 
-## 3. Eisenhower Matrix
+1. **Assignment Entry & Recurrence:** Users enter an assignment title, course, priority (`Low`, `Medium`, `High`), recurrence (`Once` or `Weekly` for a set number of weeks), and due date/time using a pop-out mini-calendar and scrollable time picker.
 
-The following matrix organizes potential features based on their importance and urgency.
+2. **Filtering, Sorting & Calendar View:** Assignments filter by status (`All`, `Due Soon`, `Completed`) and course, sort by due date or priority, and render both in a sorted list and on a monthly calendar grid. Clicking a day pre-selects that date, while clicking an event toggles completion.
 
-![Deadline Eisenhower Matrix](./Docs/DeadLine(MVP).png)
+3. **Automatic Study Scheduling:** `buildStudySchedule` scores incomplete assignments by priority tier and inverse hours-until-due, then distributes estimated study hours across a 14-day window while respecting a configurable daily hour cap (`Max hrs/day`).
 
-## 4. System Diagram
+### System Diagram
 
-The following flowchart illustrates how the major components of Deadline interact and how information moves through the application.
+![DeadLine System Diagram](./Docs/Deadline(FlowChart).jpg)
 
-![Deadline System Diagram](./Docs/Deadline(FlowChart).jpg)
+> **Architecture Note:** During development, the project was organized into focused ES modules (`js/app.js`, `js/scheduler.js`, `js/picker.js`, `js/dateUtils.js`, `js/storage.js`) and uses custom UI components and `localStorage` rather than Chart.js or a backend server.
 
-## 5. Tech Stack
+## Tech Stack
 
-The application will use the following languages, libraries, and tools:
+- **Language & Markup:** HTML5, CSS3, Vanilla JavaScript (ES6 Modules)
+- **Libraries / Frameworks:** None (zero external runtime dependencies)
+- **Tools & Runtime:** Any modern web browser (Chrome, Safari, Firefox, Edge), Git, and Python 3 or Node.js (optional local static server)
+- **Data Storage:** Browser `localStorage` (persists assignments, daily study hour cap, and completed study blocks locally in JSON)
 
-- **HTML:**
-- **CSS:**
-- **JavaScript:**
-- **Chart.js:** Generates visual representations of workload
-- **LocalStorage:** Stores assignments and scheduling preferences in the browser using JSON.
+## Setup & Usage
 
-The MVP will not require a backend, database, or external APIs. Users will manually enter their assignments and scheduling preferences.
+### Prerequisites
 
-## 6. Future Plans (Version 2.0+)
+- **Git** (to clone the repository)
+- **A modern web browser**
+- **Python 3** (optional, recommended for serving ES modules over `http://localhost`)
 
-After completing the MVP, I plan to explore additional features that could make Deadline more useful.
+### Steps to Run Locally
 
-- **Google Calendar Integration:** Allow users to import assignments and export generated study sessions to their calendars.
-- **Recurring Assignments:** Support repeating assignments such as weekly homework and quizzes.
-- **Workload Analytics:** Display charts showing study hours, assignment completion rates, and workload distribution.
-- **Customizable Availability:** Allow users to specify which days and times they prefer to study and how many hours they can dedicate each day.
+1. Clone the repository:
 
-These features will be considered after the core scheduling functionality is complete.
+   ```bash
+   git clone https://github.com/Dev-K1213/DeadLine.git
+   ```
 
-## 7. Project Milestones
+2. Navigate into the project directory:
 
-The project will be developed through the following milestones:
+   ```bash
+   cd DeadLine
+   ```
 
-1. Set up the project structure, create the initial dashboard layout, and navigation.
-2. Allow users to add, edit, and delete assignments with course names, due dates, estimated hours, and priority levels.
-3. Implement data storage using LocalStorage
-4. Develop the scheduling algorithm 
-5. Generate a personalized study schedule that distributes assignments across available days while respecting study limits.
-6. Add assignment completion tracking and auto-recalculate the schedule whenever assignments are completed/modified
-7. Polish dashboard and user interface
-8. Test and finalize
+3. Start a local server:
 
-## 8. Project Goal
+   ```bash
+   python3 -m http.server 8000
+   ```
 
-The ultimate goal of Deadline is to help students spend less time figuring out what to work on and more time actually getting their work done. By automatically organizing assignments into manageable study sessions, Deadline aims to make academic workload management easier and more efficient.
+4. Open the following URL in your browser:
+
+   ```text
+   http://localhost:8000
+   ```
+
+## Example Input and Output
+
+### Example Input
+
+| Setting | Value |
+|---|---|
+| Assignment Name | Weekly HW |
+| Course | CS 193 |
+| Due Date & Time | Tomorrow at 11:59 PM |
+| Priority | High |
+| Repeat | Weekly for 4 weeks |
+| Study Plan Cap | 3 hrs/day |
+
+### Example Output
+
+- Generates **4 weekly assignments** (`Weekly HW #1` through `Weekly HW #4`) spaced 7 days apart at 11:59 PM.
+- Assignments are persisted in `localStorage` and displayed with **HIGH** and **WEEKLY (1/4)** tags in List view and on their due dates in Calendar view.
+- In Study Plan view, distributes the 3.0h estimated workload for Weekly HW #1 across available days up to its deadline while keeping each day within the 3.0-hour cap.
+
+## Roadmap
+
+### Completed
+
+- [x] Build core HTML/CSS layout and assignment CRUD (Add, complete checkbox, Delete, Clear Completed)
+- [x] Add status and dynamic course filtering plus due-date and priority sorting
+- [x] Implement monthly Calendar view with month navigation and click-to-toggle/pre-fill interactions
+- [x] Build 3-pass priority-and-deadline Study Plan generator with adjustable daily hour cap and block checkboxes
+- [x] Add pop-out mini-calendar and scrollable time picker for date/time selection
+- [x] Add recurring weekly assignment series creation and Clear Weekly action
+
+### Planned
+
+- [ ] Add inline assignment editing and quick +1d due-date bump buttons
+- [ ] Add JSON export/import and sample-data reset controls
+- [ ] Add keyboard shortcuts (N to focus new assignment, Esc to close popovers)
+
+## Demo
+
+Watch the **DeadLine project walkthrough**:
+
+[![DeadLine Project Walkthrough](https://img.youtube.com/vi/VVamU1-Sgwc/maxresdefault.jpg)](https://www.youtube.com/watch?v=VVamU1-Sgwc)
