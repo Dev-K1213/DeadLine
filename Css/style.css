@@ -87,12 +87,11 @@ h1 {
 
 .form-row {
   display: grid;
-  grid-template-columns: 2fr 1fr 1.3fr 0.9fr auto;
+  grid-template-columns: 2fr 1fr 1.45fr 0.9fr auto;
   gap: 10px;
 }
 
 input[type="text"],
-input[type="datetime-local"],
 input[type="number"],
 select {
   width: 100%;
@@ -127,6 +126,191 @@ button:hover {
   background: var(--accent-hover);
 }
 
+/* Custom Date & Scrollable Time Picker */
+.datetime-picker-wrapper {
+  position: relative;
+}
+
+.picker-trigger {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--surface);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picker-trigger:hover {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+
+.picker-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+  padding: 12px;
+  width: 390px;
+  max-width: 92vw;
+}
+
+.picker-body {
+  display: flex;
+  gap: 12px;
+}
+
+.mini-cal {
+  flex: 1;
+}
+
+.mini-cal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.mini-nav-btn {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.mini-nav-btn:hover {
+  background: var(--neutral-bg);
+}
+
+.mini-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.mini-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.mini-day-btn {
+  background: transparent;
+  color: var(--text);
+  padding: 5px 0;
+  font-size: 0.78rem;
+  font-weight: 400;
+  border-radius: 4px;
+  text-align: center;
+}
+
+.mini-day-btn:hover {
+  background: var(--neutral-bg);
+}
+
+.mini-day-btn.other-month {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+.mini-day-btn.today {
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.mini-day-btn.selected {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Scrollable Time Columns */
+.time-scroller-group {
+  display: flex;
+  gap: 4px;
+  border-left: 1px solid var(--border);
+  padding-left: 10px;
+}
+
+.time-col-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+}
+
+.time-col-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.time-scroll-col {
+  height: 175px;
+  width: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+
+.time-option {
+  background: transparent;
+  color: var(--text);
+  padding: 5px 2px;
+  font-size: 0.78rem;
+  font-weight: 400;
+  border-radius: 4px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.time-option:hover {
+  background: var(--neutral-bg);
+}
+
+.time-option.active {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.picker-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.picker-done-btn {
+  padding: 4px 12px;
+  font-size: 0.8rem;
+}
+
+/* Filters */
 .filters {
   display: flex;
   justify-content: space-between;
@@ -295,7 +479,7 @@ input[type="checkbox"] {
   color: var(--danger-text);
 }
 
-/* Calendar View */
+/* Main Calendar View */
 .calendar-container {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -576,9 +760,21 @@ footer {
   color: var(--text);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .form-row {
     grid-template-columns: 1fr;
+  }
+
+  .picker-body {
+    flex-direction: column;
+  }
+
+  .time-scroller-group {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    padding-left: 0;
+    padding-top: 8px;
+    justify-content: center;
   }
 
   .calendar-day {

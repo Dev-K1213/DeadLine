@@ -8,7 +8,6 @@ const PRIORITY_RANK = {
   low: 1
 };
 
-// Estimated total study hours per assignment priority
 const PRIORITY_HOURS = {
   high: 3.0,
   medium: 2.0,
@@ -21,6 +20,21 @@ const titleInput = document.getElementById('assignment-title');
 const courseInput = document.getElementById('assignment-course');
 const dueInput = document.getElementById('assignment-due');
 const priorityInput = document.getElementById('assignment-priority');
+
+// Custom Date & Time Picker Elements
+const pickerWrapper = document.getElementById('datetime-picker-wrapper');
+const pickerTrigger = document.getElementById('due-picker-trigger');
+const pickerDisplay = document.getElementById('due-picker-display');
+const pickerPopover = document.getElementById('due-picker-popover');
+const pickerPrevMonthBtn = document.getElementById('picker-prev-month');
+const pickerNextMonthBtn = document.getElementById('picker-next-month');
+const pickerMonthLabel = document.getElementById('picker-month-label');
+const pickerDaysGrid = document.getElementById('picker-days-grid');
+const pickerHourList = document.getElementById('picker-hour-list');
+const pickerMinuteList = document.getElementById('picker-minute-list');
+const pickerAmpmList = document.getElementById('picker-ampm-list');
+const pickerEodBtn = document.getElementById('picker-eod-btn');
+const pickerDoneBtn = document.getElementById('picker-done-btn');
 
 const viewToggle = document.querySelector('.view-toggle');
 const statusFilters = document.getElementById('status-filters');
@@ -54,6 +68,19 @@ let activeCourse = 'all';
 let activeSort = 'due';
 let calendarDate = new Date();
 
+// Date/Time Picker State (defaults to tomorrow at 11:59 PM)
+const defaultTomorrow = new Date();
+defaultTomorrow.setDate(defaultTomorrow.getDate() + 1);
+
+let pickerState = {
+  viewYear: defaultTomorrow.getFullYear(),
+  viewMonth: defaultTomorrow.getMonth(),
+  selectedDateKey: getDateKey(defaultTomorrow),
+  hour12: 11,
+  minute: 59,
+  ampm: 'PM'
+};
+
 // Load & Save
 function loadState() {
   const saved = localStorage.getItem(STORAGE_KEY);
@@ -77,6 +104,13 @@ function saveCompletedBlocks() {
 }
 
 // Helpers
+function getDateKey(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function getUrgency(dueStr, completed) {
   if (completed) {
     return { label: 'Done', badgeClass: 'badge-done', urgent: false };
@@ -108,13 +142,203 @@ function formatDueDate(dueStr) {
   });
 }
 
-function getDateKey(dateObj) {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const d = String(dateObj.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+// Custom Calendar + Scrollable Time Picker Logic
+function initTimeScrollLists() {
+  pickerHourList.innerHTML = '';
+  for (let h = 1; h <= 12; h++) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'time-option';
+    btn.dataset.hour = String(h);
+    btn.textContent = String(h).padStart(2, '0');
+    pickerHourList.appendChild(btn);
+  }
+
+  pickerMinuteList.innerHTML = '';
+  const minutes = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59];
+  minutes.forEach(m => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'time-option';
+    btn.dataset.minute = String(m);
+    btn.textContent = String(m).padStart(2, '0');
+    pickerMinuteList.appendChild(btn);
+  });
 }
 
+function syncPickerValue(scrollIntoView = false) {
+  let hour24 = pickerState.hour12 % 12;
+  if (pickerState.ampm === 'PM') hour24 += 12;
+
+  const hh = String(hour24).padStart(2, '0');
+  const mm = String(pickerState.minute).padStart(2, '0');
+  const isoLocal = `${pickerState.selectedDateKey}T${hh}:${mm}`;
+
+  dueInput.value = isoLocal;
+  pickerDisplay.textContent = formatDueDate(isoLocal);
+
+  // Highlight active hour/minute/AM-PM buttons
+  pickerHourList.querySelectorAll('.time-option').forEach(btn => {
+    const active = Number(btn.dataset.hour) === pickerState.hour12;
+    btn.classList.toggle('active', active);
+    if (active && scrollIntoView) {
+      btn.scrollIntoView({ block: 'nearest' });
+    }
+  });
+
+  pickerMinuteList.querySelectorAll('.time-option').forEach(btn => {
+    const active = Number(btn.dataset.minute) === pickerState.minute;
+    btn.classList.toggle('active', active);
+    if (active && scrollIntoView) {
+      btn.scrollIntoView({ block: 'nearest' });
+    }
+  });
+
+  pickerAmpmList.querySelectorAll('.time-option').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.ampm === pickerState.ampm);
+  });
+}
+
+function renderMiniCalendar() {
+  const year = pickerState.viewYear;
+  const month = pickerState.viewMonth;
+
+  pickerMonthLabel.textContent = new Date(year, month, 1).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric'
+  });
+
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInPrevMonth = new Date(year, month, 0).getDate();
+  const todayKey = getDateKey(new Date());
+
+  const totalCells = Math.ceil((firstDay + daysInMonth) / 7) * 7;
+  pickerDaysGrid.innerHTML = '';
+
+  for (let i = 0; i < totalCells; i++) {
+    let cellDate;
+    let isOtherMonth = false;
+
+    if (i < firstDay) {
+      cellDate = new Date(year, month - 1, daysInPrevMonth - firstDay + i + 1);
+      isOtherMonth = true;
+    } else if (i >= firstDay + daysInMonth) {
+      cellDate = new Date(year, month + 1, i - (firstDay + daysInMonth) + 1);
+      isOtherMonth = true;
+    } else {
+      cellDate = new Date(year, month, i - firstDay + 1);
+    }
+
+    const key = getDateKey(cellDate);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mini-day-btn';
+    if (isOtherMonth) btn.classList.add('other-month');
+    if (key === todayKey) btn.classList.add('today');
+    if (key === pickerState.selectedDateKey) btn.classList.add('selected');
+
+    btn.dataset.date = key;
+    btn.textContent = cellDate.getDate();
+    pickerDaysGrid.appendChild(btn);
+  }
+}
+
+function openPicker() {
+  pickerPopover.classList.remove('hidden');
+  pickerTrigger.setAttribute('aria-expanded', 'true');
+  renderMiniCalendar();
+  syncPickerValue(true);
+}
+
+function closePicker() {
+  pickerPopover.classList.add('hidden');
+  pickerTrigger.setAttribute('aria-expanded', 'false');
+}
+
+function setPickerDateFromKey(dateKey) {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  pickerState.selectedDateKey = dateKey;
+  pickerState.viewYear = y;
+  pickerState.viewMonth = m - 1;
+  renderMiniCalendar();
+  syncPickerValue(false);
+}
+
+// Picker Event Listeners
+pickerTrigger.addEventListener('click', () => {
+  if (pickerPopover.classList.contains('hidden')) {
+    openPicker();
+  } else {
+    closePicker();
+  }
+});
+
+pickerPrevMonthBtn.addEventListener('click', () => {
+  const d = new Date(pickerState.viewYear, pickerState.viewMonth - 1, 1);
+  pickerState.viewYear = d.getFullYear();
+  pickerState.viewMonth = d.getMonth();
+  renderMiniCalendar();
+});
+
+pickerNextMonthBtn.addEventListener('click', () => {
+  const d = new Date(pickerState.viewYear, pickerState.viewMonth + 1, 1);
+  pickerState.viewYear = d.getFullYear();
+  pickerState.viewMonth = d.getMonth();
+  renderMiniCalendar();
+});
+
+pickerDaysGrid.addEventListener('click', (e) => {
+  const btn = e.target.closest('.mini-day-btn');
+  if (!btn) return;
+  setPickerDateFromKey(btn.dataset.date);
+});
+
+pickerHourList.addEventListener('click', (e) => {
+  const btn = e.target.closest('.time-option');
+  if (!btn) return;
+  pickerState.hour12 = Number(btn.dataset.hour);
+  syncPickerValue(false);
+});
+
+pickerMinuteList.addEventListener('click', (e) => {
+  const btn = e.target.closest('.time-option');
+  if (!btn) return;
+  pickerState.minute = Number(btn.dataset.minute);
+  syncPickerValue(false);
+});
+
+pickerAmpmList.addEventListener('click', (e) => {
+  const btn = e.target.closest('.time-option');
+  if (!btn) return;
+  pickerState.ampm = btn.dataset.ampm;
+  syncPickerValue(false);
+});
+
+pickerEodBtn.addEventListener('click', () => {
+  pickerState.hour12 = 11;
+  pickerState.minute = 59;
+  pickerState.ampm = 'PM';
+  syncPickerValue(true);
+});
+
+pickerDoneBtn.addEventListener('click', () => {
+  closePicker();
+});
+
+document.addEventListener('click', (e) => {
+  if (!pickerWrapper.contains(e.target)) {
+    closePicker();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closePicker();
+  }
+});
+
+// Filtering & Sorting
 function getFilteredAndSorted() {
   return assignments
     .filter(item => {
@@ -143,7 +367,6 @@ function getFilteredAndSorted() {
     });
 }
 
-// Render Course Filter Buttons
 function renderCourseButtons() {
   const uniqueCourses = Array.from(new Set(assignments.map(a => a.course))).sort();
 
@@ -213,7 +436,7 @@ function renderList(visible) {
   });
 }
 
-// Render Calendar View
+// Render Main Calendar View
 function renderCalendar(visible) {
   const year = calendarDate.getFullYear();
   const month = calendarDate.getMonth();
@@ -290,7 +513,6 @@ function generateStudySchedule() {
   const maxDailyHours = Math.max(0.5, parseFloat(dailyHoursInput.value) || 3);
   localStorage.setItem(DAILY_HOURS_KEY, String(maxDailyHours));
 
-  // Consider incomplete assignments (respecting active course filter)
   const pending = assignments
     .filter(a => !a.completed && (activeCourse === 'all' || a.course === activeCourse))
     .map(a => {
@@ -299,7 +521,6 @@ function generateStudySchedule() {
       const rank = PRIORITY_RANK[priority] || 2;
       const estHours = PRIORITY_HOURS[priority] || 2.0;
 
-      // Priority & urgency score: higher priority + closer deadline scheduled first
       const hoursUntilDue = Math.max(1, (dueDate.getTime() - Date.now()) / (1000 * 60 * 60));
       const urgencyScore = (rank * 100) + (1000 / hoursUntilDue);
 
@@ -310,7 +531,6 @@ function generateStudySchedule() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  // Build a 14-day rolling window of available days
   const days = [];
   for (let i = 0; i < 14; i++) {
     const d = new Date(today);
@@ -328,17 +548,14 @@ function generateStudySchedule() {
   pending.forEach(task => {
     let remainingHours = task.estHours;
 
-    // Determine eligible days up to and including the due date (at least today)
     const dueDay = new Date(task.dueDate);
     dueDay.setHours(0, 0, 0, 0);
 
     const eligibleDays = days.filter(day => day.date.getTime() <= Math.max(today.getTime(), dueDay.getTime()));
     const targetDays = eligibleDays.length > 0 ? eligibleDays : [days[0]];
 
-    // Evenly distribute chunks across available days with spare capacity
     const idealChunk = Math.max(0.5, Math.ceil((remainingHours / targetDays.length) * 2) / 2);
 
-    // Pass 1: Spread work evenly across days up to daily cap
     for (const day of targetDays) {
       if (remainingHours <= 0) break;
       const spare = Math.round((maxDailyHours - day.usedHours) * 2) / 2;
@@ -360,7 +577,6 @@ function generateStudySchedule() {
       }
     }
 
-    // Pass 2: If hours still remain, fill any remaining capacity before deadline
     for (const day of targetDays) {
       if (remainingHours <= 0) break;
       const spare = Math.round((maxDailyHours - day.usedHours) * 2) / 2;
@@ -386,7 +602,6 @@ function generateStudySchedule() {
       }
     }
 
-    // Pass 3: If all days before deadline are full, stack onto the last eligible day so nothing is dropped
     if (remainingHours > 0) {
       unscheduledHours += remainingHours;
       const fallbackDay = targetDays[targetDays.length - 1];
@@ -554,6 +769,7 @@ form.addEventListener('submit', (e) => {
   saveAssignments();
   titleInput.value = '';
   priorityInput.value = 'medium';
+  closePicker();
   render();
 });
 
@@ -593,7 +809,8 @@ calendarGrid.addEventListener('click', (e) => {
 
   const dayCell = e.target.closest('.calendar-day');
   if (dayCell && dayCell.dataset.date) {
-    dueInput.value = `${dayCell.dataset.date}T23:59`;
+    setPickerDateFromKey(dayCell.dataset.date);
+    openPicker();
     titleInput.focus();
   }
 });
@@ -661,4 +878,7 @@ clearBtn.addEventListener('click', () => {
 
 // Initialize
 loadState();
+initTimeScrollLists();
+renderMiniCalendar();
+syncPickerValue(false);
 render();
