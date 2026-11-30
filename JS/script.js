@@ -20,6 +20,8 @@ const titleInput = document.getElementById('assignment-title');
 const courseInput = document.getElementById('assignment-course');
 const dueInput = document.getElementById('assignment-due');
 const priorityInput = document.getElementById('assignment-priority');
+const repeatSelect = document.getElementById('assignment-repeat');
+const repeatWeeksInput = document.getElementById('repeat-weeks');
 
 // Custom Date & Time Picker Elements
 const pickerWrapper = document.getElementById('datetime-picker-wrapper');
@@ -55,6 +57,7 @@ const regenerateScheduleBtn = document.getElementById('regenerate-schedule-btn')
 const scheduleSummary = document.getElementById('schedule-summary');
 const scheduleDays = document.getElementById('schedule-days');
 
+const clearRecurringBtn = document.getElementById('clear-recurring-btn');
 const clearBtn = document.getElementById('clear-btn');
 const statRemaining = document.getElementById('stat-remaining');
 const statUrgent = document.getElementById('stat-urgent');
@@ -109,6 +112,23 @@ function getDateKey(dateObj) {
   const m = String(dateObj.getMonth() + 1).padStart(2, '0');
   const d = String(dateObj.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function toLocalIsoString(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  const hh = String(dateObj.getHours()).padStart(2, '0');
+  const mm = String(dateObj.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${d}T${hh}:${mm}`;
+}
+
+function addWeeksToIso(isoLocalStr, weeksToAdd) {
+  const base = new Date(isoLocalStr);
+  if (isNaN(base.getTime())) return isoLocalStr;
+  const next = new Date(base.getTime());
+  next.setDate(base.getDate() + weeksToAdd * 7);
+  return toLocalIsoString(next);
 }
 
 function getUrgency(dueStr, completed) {
@@ -177,7 +197,6 @@ function syncPickerValue(scrollIntoView = false) {
   dueInput.value = isoLocal;
   pickerDisplay.textContent = formatDueDate(isoLocal);
 
-  // Highlight active hour/minute/AM-PM buttons
   pickerHourList.querySelectorAll('.time-option').forEach(btn => {
     const active = Number(btn.dataset.hour) === pickerState.hour12;
     btn.classList.toggle('active', active);
@@ -326,6 +345,10 @@ pickerDoneBtn.addEventListener('click', () => {
   closePicker();
 });
 
+repeatSelect.addEventListener('change', () => {
+  repeatWeeksInput.classList.toggle('hidden', repeatSelect.value !== 'weekly');
+});
+
 document.addEventListener('click', (e) => {
   if (!pickerWrapper.contains(e.target)) {
     closePicker();
@@ -410,6 +433,10 @@ function renderList(visible) {
   visible.forEach(item => {
     const urgency = getUrgency(item.due, item.completed);
     const priority = item.priority || 'medium';
+    const isWeekly = item.repeat === 'weekly';
+    const weekLabel = isWeekly && item.seriesIndex && item.seriesTotal
+      ? `Weekly (${item.seriesIndex}/${item.seriesTotal})`
+      : 'Weekly';
 
     const li = document.createElement('li');
     li.className = `assignment-item ${item.completed ? 'completed' : ''}`;
@@ -422,6 +449,7 @@ function renderList(visible) {
         <div class="assignment-meta">
           <span class="course-tag"></span>
           <span class="priority-tag priority-${priority}">${priority}</span>
+          ${isWeekly ? `<span class="repeat-tag">${weekLabel}</span>` : ''}
           <span>${formatDueDate(item.due)}</span>
         </div>
       </div>
@@ -496,11 +524,12 @@ function renderCalendar(visible) {
     const dayEvents = byDate[key] || [];
     dayEvents.forEach(item => {
       const priority = item.priority || 'medium';
+      const prefix = item.repeat === 'weekly' ? '↻ ' : '';
       const ev = document.createElement('div');
       ev.className = `cal-event priority-${priority} ${item.completed ? 'completed' : ''}`;
       ev.dataset.id = item.id;
       ev.title = `${item.course}: ${item.title} (${formatDueDate(item.due)}) — Click to toggle done`;
-      ev.textContent = `${item.course}: ${item.title}`;
+      ev.textContent = `${prefix}${item.course}: ${item.title}`;
       cell.appendChild(ev);
     });
 
@@ -749,17 +778,33 @@ form.addEventListener('submit', (e) => {
   const course = courseInput.value.trim().toUpperCase();
   const due = dueInput.value;
   const priority = priorityInput.value;
+  const repeat = repeatSelect.value;
+  const count = repeat === 'weekly'
+    ? Math.min(20, Math.max(2, parseInt(repeatWeeksInput.value, 10) || 6))
+    : 1;
 
   if (!title || !course || !due) return;
 
-  assignments.push({
-    id: String(Date.now()),
-    title,
-    course,
-    due,
-    priority,
-    completed: false
-  });
+  const seriesId = repeat === 'weekly' ? `series_${Date.now()}` : null;
+  const baseTimestamp = Date.now();
+
+  for (let i = 0; i < count; i++) {
+    const occurrenceDue = i === 0 ? due : addWeeksToIso(due, i);
+    const occurrenceTitle = count > 1 ? `${title} #${i + 1}` : title;
+
+    assignments.push({
+      id: `${baseTimestamp}_${i}`,
+      title: occurrenceTitle,
+      course,
+      due: occurrenceDue,
+      priority,
+      repeat,
+      seriesId,
+      seriesIndex: i + 1,
+      seriesTotal: count,
+      completed: false
+    });
+  }
 
   const parsedDue = new Date(due);
   if (!isNaN(parsedDue.getTime())) {
@@ -769,6 +814,9 @@ form.addEventListener('submit', (e) => {
   saveAssignments();
   titleInput.value = '';
   priorityInput.value = 'medium';
+  repeatSelect.value = 'none';
+  repeatWeeksInput.classList.add('hidden');
+  repeatWeeksInput.value = '6';
   closePicker();
   render();
 });
@@ -867,6 +915,12 @@ courseFilters.addEventListener('click', (e) => {
 
 sortSelect.addEventListener('change', (e) => {
   activeSort = e.target.value;
+  render();
+});
+
+clearRecurringBtn.addEventListener('click', () => {
+  assignments = assignments.filter(a => a.repeat !== 'weekly');
+  saveAssignments();
   render();
 });
 
